@@ -1,0 +1,1188 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CDN Domain Finder</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;700&family=Syne:wght@400;700;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg:       #080b0f;
+    --surface:  #0d1117;
+    --border:   #1e2730;
+    --accent:   #00e5a0;
+    --accent2:  #0090ff;
+    --red:      #ff4757;
+    --green:    #00e5a0;
+    --muted:    #4a5568;
+    --text:     #cdd6e0;
+    --text-dim: #6b7a8d;
+    --mono:     'JetBrains Mono', monospace;
+    --sans:     'Syne', sans-serif;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--mono);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(var(--border) 1px, transparent 1px),
+      linear-gradient(90deg, var(--border) 1px, transparent 1px);
+    background-size: 40px 40px;
+    opacity: 0.3;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .app {
+    position: relative;
+    z-index: 1;
+    max-width: 860px;
+    margin: 0 auto;
+    padding: 28px 16px 60px;
+  }
+
+  /* ── Header ── */
+  header {
+    display: flex;
+    align-items: baseline;
+    gap: 14px;
+    margin-bottom: 32px;
+    padding-bottom: 18px;
+    border-bottom: 1px solid var(--border);
+  }
+  header h1 {
+    font-family: var(--sans);
+    font-size: clamp(22px, 5vw, 32px);
+    font-weight: 800;
+    color: #fff;
+    letter-spacing: -0.5px;
+  }
+  header h1 span { color: var(--accent); }
+  .tag {
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--accent);
+    background: rgba(0,229,160,0.08);
+    border: 1px solid rgba(0,229,160,0.2);
+    padding: 2px 8px;
+    border-radius: 3px;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+  }
+
+  /* ── Card ── */
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 18px;
+    margin-bottom: 14px;
+  }
+  .card-label {
+    font-size: 10px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 12px;
+  }
+
+  /* ── CDN Grid ── */
+  .cdn-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+    gap: 8px;
+  }
+
+  .cdn-card {
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 14px 10px 12px;
+    cursor: pointer;
+    transition: all 0.15s;
+    text-align: center;
+    background: var(--bg);
+    user-select: none;
+    position: relative;
+    overflow: hidden;
+  }
+  .cdn-card::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: var(--cdn-color, transparent);
+    opacity: 0;
+    transition: opacity 0.15s;
+  }
+  .cdn-card:hover { border-color: var(--cdn-color); }
+  .cdn-card:hover::before { opacity: 0.05; }
+  .cdn-card.selected { border-color: var(--cdn-color); }
+  .cdn-card.selected::before { opacity: 0.10; }
+
+  .cdn-icon {
+    font-size: 20px;
+    line-height: 1;
+    margin-bottom: 6px;
+    position: relative;
+  }
+  .cdn-name {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--text-dim);
+    transition: color 0.15s;
+    position: relative;
+    letter-spacing: 0.3px;
+  }
+  .cdn-card.selected .cdn-name,
+  .cdn-card:hover .cdn-name { color: var(--cdn-color); }
+  .cdn-count {
+    font-size: 10px;
+    color: var(--muted);
+    margin-top: 3px;
+    position: relative;
+  }
+
+  /* ── Category chips ── */
+  .cat-row {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .cat-chip {
+    font-size: 11px;
+    font-family: var(--mono);
+    padding: 4px 11px;
+    border-radius: 4px;
+    border: 1px solid var(--border);
+    color: var(--text-dim);
+    background: var(--bg);
+    cursor: pointer;
+    transition: all 0.13s;
+    user-select: none;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+  .cat-chip.active {
+    border-color: rgba(0,229,160,0.4);
+    color: var(--accent);
+    background: rgba(0,229,160,0.06);
+  }
+  .cat-chip:hover:not(.active) { border-color: var(--text-dim); color: var(--text); }
+
+  /* ── Slider rows (same style as URL checker) ── */
+  .settings-block {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 14px;
+  }
+  .slider-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .slider-row label {
+    font-size: 11px;
+    color: var(--text-dim);
+    width: 90px;
+    flex-shrink: 0;
+  }
+  input[type=range] {
+    -webkit-appearance: none;
+    height: 3px;
+    background: var(--border);
+    border-radius: 2px;
+    outline: none;
+    flex: 1;
+    min-width: 80px;
+  }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 14px; height: 14px;
+    border-radius: 50%;
+    background: var(--accent);
+    cursor: pointer;
+  }
+  .slider-num {
+    font-family: var(--mono);
+    font-size: 12px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    color: var(--accent);
+    width: 52px;
+    padding: 3px 6px;
+    text-align: center;
+    outline: none;
+  }
+  .slider-num:focus { border-color: rgba(0,229,160,0.4); }
+
+  /* ── Toggle checkboxes ── */
+  .toggle-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+    user-select: none;
+    margin-top: 6px;
+  }
+  .toggle-row input[type=checkbox] {
+    accent-color: var(--accent);
+    width: 13px; height: 13px;
+    cursor: pointer;
+  }
+  .toggle-row span {
+    font-size: 11px;
+    color: var(--text-dim);
+  }
+
+  /* ── Controls ── */
+  .controls {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 14px;
+    flex-wrap: wrap;
+  }
+  .btn {
+    font-family: var(--mono);
+    font-size: 13px;
+    font-weight: 500;
+    border: none;
+    border-radius: 6px;
+    padding: 11px 20px;
+    cursor: pointer;
+    transition: all 0.15s;
+    letter-spacing: 0.3px;
+  }
+  .btn:disabled { opacity: 0.35; cursor: not-allowed; }
+  .btn-primary {
+    background: var(--accent);
+    color: #000;
+    flex: 1;
+    min-width: 140px;
+  }
+  .btn-primary:hover:not(:disabled) { background: #00ffb3; box-shadow: 0 0 20px rgba(0,229,160,0.3); }
+  .btn-secondary {
+    background: transparent;
+    color: var(--accent2);
+    border: 1px solid rgba(0,144,255,0.3);
+  }
+  .btn-secondary:hover:not(:disabled) { background: rgba(0,144,255,0.08); border-color: var(--accent2); }
+  .btn-green {
+    background: transparent;
+    color: var(--accent);
+    border: 1px solid rgba(0,229,160,0.3);
+  }
+  .btn-green:hover:not(:disabled) { background: rgba(0,229,160,0.08); border-color: var(--accent); }
+  .btn-clear {
+    background: transparent;
+    color: var(--muted);
+    border: 1px solid var(--border);
+  }
+  .btn-clear:hover:not(:disabled) { color: var(--text-dim); border-color: var(--text-dim); }
+
+  /* ── Stats strip ── */
+  .stats {
+    display: flex;
+    gap: 6px;
+    margin-bottom: 14px;
+    flex-wrap: wrap;
+  }
+  .stat-chip {
+    font-size: 11px;
+    padding: 4px 10px;
+    border-radius: 4px;
+    border: 1px solid;
+  }
+  .stat-chip.total { border-color: var(--border); color: var(--text-dim); background: var(--surface); }
+
+  /* ── Results list ── */
+  #results-container { display: none; }
+  #results-container.visible { display: block; }
+
+  .results-header {
+    display: grid;
+    grid-template-columns: 1fr 76px 100px;
+    gap: 8px;
+    padding: 6px 12px;
+    font-size: 10px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: var(--muted);
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 4px;
+  }
+
+  #results-list {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    max-height: 480px;
+    overflow-y: auto;
+    padding-right: 2px;
+  }
+  #results-list::-webkit-scrollbar { width: 4px; }
+  #results-list::-webkit-scrollbar-track { background: transparent; }
+  #results-list::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+  .result-row {
+    display: grid;
+    grid-template-columns: 1fr 76px 100px;
+    gap: 8px;
+    align-items: center;
+    padding: 7px 12px;
+    border-radius: 5px;
+    border: 1px solid transparent;
+    font-size: 12.5px;
+    background: rgba(255,255,255,0.015);
+    transition: border-color 0.13s;
+    animation: rowIn 0.18s ease;
+  }
+  .result-row:hover { border-color: var(--border); background: var(--surface); }
+  @keyframes rowIn {
+    from { opacity: 0; transform: translateX(-6px); }
+    to   { opacity: 1; transform: translateX(0); }
+  }
+
+  .domain-cell {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--text);
+    font-family: var(--mono);
+  }
+
+  /* Category badges */
+  .cat-badge {
+    font-size: 10px;
+    padding: 2px 7px;
+    border-radius: 3px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    border: 1px solid var(--border);
+    color: var(--text-dim);
+    text-align: center;
+    white-space: nowrap;
+  }
+  .cat-badge.infra      { border-color: rgba(246,130,31,0.4);  color: #f6821f; background: rgba(246,130,31,0.06); }
+  .cat-badge.tech       { border-color: rgba(0,144,255,0.4);   color: var(--accent2); background: rgba(0,144,255,0.06); }
+  .cat-badge.media      { border-color: rgba(0,229,160,0.4);   color: var(--accent); background: rgba(0,229,160,0.06); }
+  .cat-badge.tools      { border-color: rgba(160,120,255,0.4); color: #a07dff; background: rgba(160,120,255,0.06); }
+  .cat-badge.education  { border-color: rgba(255,200,0,0.4);   color: #ffc800; background: rgba(255,200,0,0.06); }
+  .cat-badge.finance    { border-color: rgba(0,220,160,0.4);   color: #00dcaa; background: rgba(0,220,160,0.06); }
+
+  .row-actions {
+    display: flex;
+    gap: 4px;
+    justify-content: flex-end;
+  }
+  .btn-row {
+    font-family: var(--mono);
+    font-size: 10px;
+    padding: 3px 8px;
+    border-radius: 4px;
+    cursor: pointer;
+    border: 1px solid;
+    transition: all 0.12s;
+    white-space: nowrap;
+  }
+  .btn-copy-row {
+    color: var(--text-dim);
+    border-color: var(--border);
+    background: transparent;
+  }
+  .btn-copy-row:hover  { color: var(--accent); border-color: rgba(0,229,160,0.4); }
+  .btn-copy-row.copied { color: var(--accent); border-color: rgba(0,229,160,0.5); background: rgba(0,229,160,0.08); }
+
+  /* ── Note box ── */
+  .note {
+    font-size: 11px;
+    color: var(--text-dim);
+    background: rgba(0,144,255,0.05);
+    border: 1px solid rgba(0,144,255,0.15);
+    border-radius: 6px;
+    padding: 10px 14px;
+    margin-top: 14px;
+    line-height: 1.7;
+  }
+  .note strong { color: var(--accent2); }
+  .note code {
+    font-family: var(--mono);
+    font-size: 10px;
+    background: rgba(0,144,255,0.1);
+    padding: 1px 5px;
+    border-radius: 3px;
+    color: var(--accent2);
+  }
+
+  @media (max-width: 480px) {
+    .cdn-grid { grid-template-columns: repeat(3, 1fr); }
+    .results-header,
+    .result-row { grid-template-columns: 1fr 70px 76px; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <header>
+    <h1>CDN <span>Domain</span> Finder</h1>
+    <span class="tag">SNI Discovery</span>
+  </header>
+
+  <!-- CDN Selector -->
+  <div class="card">
+    <div class="card-label">CDN Provider</div>
+    <div class="cdn-grid" id="cdn-grid"></div>
+  </div>
+
+  <!-- Options -->
+  <div class="card">
+    <div class="card-label">Filters &amp; Options</div>
+
+    <div style="font-size:10px;letter-spacing:2px;text-transform:uppercase;color:var(--muted);margin-bottom:8px;">
+      Categories
+    </div>
+    <div class="cat-row" id="cat-row"></div>
+
+    <div class="settings-block">
+      <div class="slider-row">
+        <label>domain count:</label>
+        <input type="range" id="count-slider" min="10" max="250" value="100"
+               oninput="syncSlider('count-slider','count-num',this.value)">
+        <input type="number" id="count-num" class="slider-num"
+               min="10" max="250" value="100"
+               oninput="syncNum('count-slider','count-num',this.value)">
+      </div>
+    </div>
+
+    <label class="toggle-row">
+      <input type="checkbox" id="shuffle-check" checked>
+      <span>Shuffle / randomize selection</span>
+    </label>
+    <label class="toggle-row">
+      <input type="checkbox" id="www-check">
+      <span>Include www. variants</span>
+    </label>
+    <label class="toggle-row">
+      <input type="checkbox" id="dedup-check" checked>
+      <span>Deduplicate (skip bare domain if www. already included)</span>
+    </label>
+  </div>
+
+  <!-- Controls -->
+  <div class="controls">
+    <button class="btn btn-primary" id="find-btn" onclick="findDomains()">▶  Find Domains</button>
+    <button class="btn btn-green"   id="reshuffle-btn" onclick="reshuffle()" disabled>⟳ Reshuffle</button>
+    <button class="btn btn-green"   id="copy-btn" onclick="copyAll()" disabled>⎘ Copy All</button>
+    <button class="btn btn-secondary" id="export-btn" onclick="exportTxt()" disabled>↓ Export .txt</button>
+    <button class="btn btn-clear" onclick="clearAll()">✕ Clear</button>
+  </div>
+
+  <!-- Stats -->
+  <div class="stats" id="stats" style="display:none">
+    <span class="stat-chip total" id="stat-total">0 domains</span>
+    <span class="stat-chip" id="stat-cdn"
+          style="border-color:var(--border);color:var(--text-dim);background:var(--surface);">—</span>
+    <span class="stat-chip" id="stat-pool"
+          style="border-color:var(--border);color:var(--text-dim);background:var(--surface);">pool: 0</span>
+  </div>
+
+  <!-- Results -->
+  <div id="results-container">
+    <div class="results-header">
+      <span>Domain</span>
+      <span>Category</span>
+      <span style="text-align:right">Actions</span>
+    </div>
+    <div id="results-list"></div>
+  </div>
+
+  <div class="note">
+    <strong>Workflow:</strong>
+    Select CDN → configure filters → <code>Find Domains</code> → <code>Export .txt</code> →
+    load into <strong>URL Checker</strong> to verify reachability.
+    Domain lists are curated approximations; CDN usage can change. Prioritize
+    <code>infra</code> category entries — those are the CDN's own domains and are most reliably
+    on that provider. Verified reachable domains can be used as SNI in VLESS configs.
+  </div>
+
+</div>
+
+<script>
+// ── Domain Database ─────────────────────────────────────────────────────────
+const CDN_DB = {
+
+  cloudflare: {
+    name: 'Cloudflare', abbr: 'CF',
+    icon: '🟠',
+    color: '#f6821f',
+    domains: {
+      infra: [
+        'cloudflare.com','dash.cloudflare.com','blog.cloudflare.com',
+        'developers.cloudflare.com','community.cloudflare.com','radar.cloudflare.com',
+        'speed.cloudflare.com','cloudflare-dns.com','cloudflareinsights.com',
+        'cdnjs.cloudflare.com','one.one.one.one','api.cloudflare.com',
+        'workers.cloudflare.com','cloudflare.tv','images.cloudflare.com',
+        'stream.cloudflare.com','access.cloudflare.com','gateway.cloudflare.com',
+        'warp.cloudflare.com','pages.cloudflare.com','workers.dev','pages.dev',
+        'trycloudflare.com',
+      ],
+      tech: [
+        'discord.com','discordapp.com','discord.gg',
+        'canva.com','figma.com','notion.so',
+        'gitlab.com','about.gitlab.com',
+        'medium.com','dev.to','hashnode.com','substack.com',
+        'linear.app','railway.app','render.com',
+        'supabase.com','neon.tech','turso.tech','upstash.com',
+        'planetscale.com','deno.com','deno.land',
+        'hashicorp.com','terraform.io','vault-project.io','packer.io',
+        'elastic.co','grafana.com','grafana.net','sentry.io',
+        'datadog.com','newrelic.com','rollbar.com',
+        'cloudinary.com','imgix.com',
+        'segment.com','amplitude.com','mixpanel.com',
+        'posthog.com','plausible.io','fathom.com',
+        'hubspot.com','zendesk.com','intercom.com','freshdesk.com',
+        'mailchimp.com','sendgrid.com','mailgun.com','resend.com',
+        'loops.so','convertkit.com','beehiiv.com','buttondown.email',
+        'shopify.com','shopifycdn.com',
+        'stripe.com','webflow.com','framer.com',
+        'wix.com','squarespace.com',
+        'monday.com','asana.com','clickup.com',
+        'loom.com','airtable.com','typeform.com','calendly.com',
+        'hotjar.com','crisp.chat','drift.com',
+        'openai.com','anthropic.com','huggingface.co',
+        'replicate.com','modal.com',
+        'langchain.com','pinecone.io','weaviate.io',
+        'retool.com','appwrite.io','sanity.io','contentful.com',
+        'storyblok.com','prismic.io',
+        'replit.com','codepen.io','stackblitz.com','codesandbox.io',
+        'convex.dev','liveblocks.io','ably.com','pusher.com',
+        'ghost.org','micro.blog',
+        'cockroachlabs.com','datastax.com',
+        'pocketbase.io','directus.io',
+        'bitwarden.com','1password.com',
+        'proton.me','protonmail.com',
+        'obsidian.md','logseq.com',
+        'coda.io','craft.do',
+      ],
+      media: [
+        'udemy.com','skillshare.com','pluralsight.com',
+        'frontendmasters.com','egghead.io','codecademy.com',
+        'freecodecamp.org','theodinproject.com',
+        'exercism.org','leetcode.com','hackerrank.com','codewars.com',
+        'edx.org','khanacademy.org','udacity.com','coursera.org',
+        'brilliant.org','boot.dev',
+      ],
+      tools: [
+        'dashlane.com','nordpass.com','fastmail.com',
+        'hey.com','readwise.io','raindrop.io',
+        'instapaper.com','standard-notes.com',
+        'cron.com','savvycal.com',
+        'deta.space','fly.io',
+      ],
+      finance: [
+        'braintreepayments.com','payoneer.com','wise.com',
+        'revolut.com','n26.com','monzo.com',
+      ],
+    }
+  },
+
+  vercel: {
+    name: 'Vercel', abbr: 'VCL',
+    icon: '▲',
+    color: '#e0e0e0',
+    domains: {
+      infra: [
+        'vercel.com','vercel.app','now.sh',
+        'vercel-dns.com','edge.vercel.app',
+        'v0.dev','turbo.build',
+      ],
+      tech: [
+        'nextjs.org','svelte.dev','kit.svelte.dev',
+        'vitejs.dev','vitest.dev',
+        'astro.build','docs.astro.build',
+        'pnpm.io','bun.sh','docs.bun.sh',
+        'biomejs.dev','prettier.io','eslint.org',
+        'storybook.js.org','chromatic.com',
+        'playwright.dev',
+        'react.dev',
+        'reactrouter.com','remix.run',
+        'solidjs.com','qwik.dev',
+        'tanstack.com',
+        'zod.dev','trpc.io',
+        'ui.shadcn.com','radix-ui.com',
+        'tailwindcss.com','tailwindui.com','headlessui.com',
+        'daisyui.com','flowbite.com',
+        'prisma.io','orm.drizzle.team',
+        'socket.io','docs.socket.io',
+        'lottiefiles.com','greensock.com','gsap.com',
+        'clerk.com','docs.clerk.com',
+        'auth0.com',
+        'lucia-auth.com',
+        'cal.com','docs.cal.com',
+        'trigger.dev','inngest.com',
+        'temporal.io',
+        'effect.website',
+        'npmjs.com', // some vercel mirrors
+        'jotai.pmnd.rs','zustand.pmnd.rs',
+        'react-hook-form.com',
+        'redux-toolkit.js.org','redux.js.org',
+        'mobx.js.org',
+        'immer.js.org',
+        'xstate.js.org',
+        'rxjs.dev',
+        'turbopack.dev',
+        'swr.vercel.app',
+        'nextui.org','mantine.dev',
+        'tremor.so',
+        'animejs.com',
+      ],
+      tools: [
+        'vercel.com/templates',
+        'sdk.vercel.ai',
+        'ai-sdk.dev',
+      ],
+    }
+  },
+
+  netlify: {
+    name: 'Netlify', abbr: 'NTL',
+    icon: '🟦',
+    color: '#00ad9f',
+    domains: {
+      infra: [
+        'netlify.com','app.netlify.com','docs.netlify.com',
+        'netlify.app','netlify.live','answers.netlify.com',
+      ],
+      tech: [
+        'jamstack.org',
+        'vuejs.org','router.vuejs.org','pinia.vuejs.org','vueuse.org',
+        'nuxt.com','v3.nuxtjs.org',
+        'gatsby.com','www.gatsbyjs.com',
+        'gohugo.io','jekyllrb.com',
+        'eleventy.dev','www.11ty.dev',
+        'gridsome.org',
+        'emotion.sh','styled-components.com',
+        'mui.com','chakra-ui.com',
+        'css-tricks.com',
+        'codrops.com','tympanus.net',
+        'cubic-bezier.com','easings.net',
+        'open-props.style',
+        'smashingmagazine.com',
+        'alistapart.com',
+        'a11yproject.com',
+        'web.dev','developer.chrome.com',
+        'web.dev/learn',
+        'getbootstrap.com',
+        'fontawesome.com',
+        'turborepo.org',
+        'nestjs.com',
+        'fastify.dev','fastify.io',
+        'expressjs.com',
+        'koajs.com','hapijs.dev',
+        'sequelize.org','typeorm.io',
+        'mikro-orm.io','mongoose.ts',
+        'mongoosejs.com',
+        'markojs.com',
+        'alpinejs.dev',
+        'htmx.org',
+        'hyperscript.org',
+        'stenciljs.com','ionicframework.com',
+        'quasar.dev','vuepress.vuejs.org',
+        'docusaurus.io',
+        'docusaurus.new',
+        'vitepress.dev',
+        'mintlify.com',
+        'gitbook.com',
+      ],
+      tools: [
+        'decapcms.org','tinacms.org',
+        'keystonejs.com','strapi.io',
+        'payloadcms.com','directus.io',
+        'forestry.io',
+        'imgix.com',
+        'cloudflare.com', // netlify docs themselves point here sometimes
+        'zapier.com',
+      ],
+      media: [
+        'css-tricks.com','smashingmagazine.com',
+        'alistapart.com','sitepoint.com',
+        'scotch.io','digitalocean.com/community',
+      ],
+    }
+  },
+
+  fastly: {
+    name: 'Fastly', abbr: 'FST',
+    icon: '⚡',
+    color: '#ff3c3c',
+    domains: {
+      infra: [
+        'fastly.com','docs.fastly.com','developer.fastly.com',
+        'community.fastly.com','status.fastly.com',
+        'fiddle.fastly.dev','fastly.net',
+        'global.ssl.fastly.net',
+      ],
+      tech: [
+        'github.com','github.io',
+        'githubusercontent.com','raw.githubusercontent.com',
+        'objects.githubusercontent.com','avatars.githubusercontent.com',
+        'codeload.github.com','api.github.com',
+        'npmjs.com','registry.npmjs.org',
+        'vimeo.com','player.vimeo.com',
+        'reddit.com','old.reddit.com','redd.it','redditstatic.com',
+        'pypi.org','files.pythonhosted.org',
+        'rubygems.org',
+        'crates.io','static.crates.io',
+        'jsdelivr.net','cdn.jsdelivr.net',
+        'unpkg.com',
+        'stackpath.com','bootstrapcdn.com',
+        'code.jquery.com',
+        'wakatime.com',
+        'pagerduty.com','statuspage.io',
+        'wikimedia.org','upload.wikimedia.org',
+        'wikipedia.org','en.wikipedia.org',
+        'wiktionary.org','wikiquote.org',
+        'stackoverflow.com','stackexchange.com',
+        'superuser.com','serverfault.com',
+        'askubuntu.com',
+        'twitter.com','x.com','twimg.com',
+        'digitalocean.com',
+      ],
+      media: [
+        'nytimes.com','theguardian.com',
+        'theatlantic.com','wired.com',
+        'ft.com','economist.com',
+        'buzzfeed.com','vox.com',
+        'vice.com','huffpost.com',
+        'thedailybeast.com','salon.com',
+      ],
+      tools: [
+        'heroku.com','dashboard.heroku.com',
+        'salesforce.com','zendesk.com',
+        'box.com','dropbox.com',
+        'sendbird.com',
+      ],
+    }
+  },
+
+  cloudfront: {
+    name: 'CloudFront', abbr: 'CF',
+    icon: '🟡',
+    color: '#ff9900',
+    domains: {
+      infra: [
+        'cloudfront.net','aws.amazon.com','amazonaws.com',
+        'awsstatic.com','d1.awsstatic.com',
+        'docs.aws.amazon.com','aws.training',
+        'console.aws.amazon.com','calculator.aws',
+        'awseducate.com','cloudquest.aws',
+      ],
+      tech: [
+        'twitch.tv','static.twitchsvc.net',
+        'clips.twitch.tv','player.twitch.tv',
+        'amazon.com','ssl-images-amazon.com',
+        'media-amazon.com','primevideo.com',
+        'imdb.com','m.imdb.com',
+        'goodreads.com','audible.com',
+        'zapier.com','make.com',
+        'lucidchart.com','lucid.app',
+        'miro.com','whimsical.com',
+        'adobe.com','fonts.adobe.com',
+        'use.typekit.net',
+        'helpscout.com','help.helpscout.net',
+        'algolia.com','typesense.org','meilisearch.com',
+        'linode.com','vultr.com',
+        'getbootstrap.com',
+        'fontawesome.com','use.fontawesome.com',
+        'smartsheet.com','surveymonkey.com',
+        'constantcontact.com','aweber.com',
+        'marketo.com',
+        'tableau.com','mulesoft.com',
+        'segment.com',
+        'imgur.com','i.imgur.com',
+        'giphy.com','media.giphy.com',
+        'pinterest.com','pinimg.com',
+        'airbnb.com',
+      ],
+      media: [
+        'cnn.com','edition.cnn.com',
+        'bbc.com','bbc.co.uk',
+        'bloomberg.com','msn.com',
+        'espn.com','weather.com',
+        'accuweather.com',
+        'tumblr.com',
+        'flickr.com',
+        'unsplash.com','images.unsplash.com',
+        'pexels.com','images.pexels.com',
+        'pixabay.com',
+        'shutterstock.com',
+        'istockphoto.com',
+      ],
+      education: [
+        'khanacademy.org',
+        'skillbuilder.aws',
+        'explore.skillbuilder.aws',
+        'workshops.aws',
+        'aws.amazon.com/getting-started',
+      ],
+      finance: [
+        'paypal.com','paypalobjects.com',
+        'mastercard.com','visa.com',
+        'americanexpress.com',
+        'capitalone.com',
+      ],
+    }
+  },
+
+  bunny: {
+    name: 'Bunny CDN', abbr: 'BUN',
+    icon: '🐰',
+    color: '#f0a030',
+    domains: {
+      infra: [
+        'bunny.net','docs.bunny.net',
+        'bunnycdn.com','b-cdn.net',
+        'storage.bunnycdn.com','le.bunny.net',
+        'stream.bunny.net','log.bunny.net',
+      ],
+      tech: [
+        'wordpress.org','s.w.org',
+        'wordpress.com','jetpack.com',
+        'woocommerce.com','elementor.com',
+        'wpengine.com','kinsta.com',
+        'siteground.com','bluehost.com',
+        'hostgator.com','namecheap.com',
+        'godaddy.com','porkbun.com',
+        'gandi.net','hover.com',
+        'dynadot.com',
+        'thenounproject.com','flaticon.com',
+        'iconscout.com','iconfinder.com',
+        'svgrepo.com','heroicons.com',
+        'tabler-icons.io','lucide.dev',
+        'remixicon.com','phosphoricons.com',
+        'simpleicons.org',
+        'worldvectorlogo.com',
+        'brandfetch.com','logo.clearbit.com',
+        'clearbit.com',
+        'opensea.io','rarible.com',
+      ],
+      media: [
+        'kick.com','rumble.com',
+        'odysee.com','bitchute.com',
+        'mastodon.social','fosstodon.org',
+        'hachyderm.io','infosec.exchange',
+        'pixelfed.org',
+        'joinpeertube.org',
+        'newgrounds.com',
+        'itch.io',
+      ],
+      tools: [
+        'wpbeginner.com','wpbeginner.com/tools',
+        'hostinger.com','ionos.com',
+        'a2hosting.com','dreamhost.com',
+        'coolify.io',
+      ],
+    }
+  },
+
+  akamai: {
+    name: 'Akamai', abbr: 'AKM',
+    icon: '🔷',
+    color: '#009bde',
+    domains: {
+      infra: [
+        'akamai.com','techdocs.akamai.com',
+        'akamaiedge.net','akamaized.net',
+        'akamaistream.net','edgekey.net',
+        'akamaihd.net','akadns.net',
+      ],
+      tech: [
+        'apple.com','apple.com',
+        'store.apple.com','developer.apple.com',
+        'microsoft.com','azure.microsoft.com',
+        'docs.microsoft.com','learn.microsoft.com',
+        'office.com','microsoft365.com',
+        'linkedin.com','business.linkedin.com',
+        'adobe.com','adobecc.com',
+        'adobefonts.adobe.com',
+        'creative.adobe.com',
+        'intel.com','cisco.com',
+        'oracle.com','ibm.com',
+        'sap.com','vmware.com',
+        'dell.com','hp.com',
+        'lenovo.com','asus.com',
+        'amd.com','nvidia.com',
+        'samsung.com','lg.com',
+        'sony.com','panasonic.com',
+        'philips.com',
+        'norton.com','malwarebytes.com',
+        'mcafee.com','kaspersky.com',
+        'bitdefender.com','eset.com',
+      ],
+      media: [
+        'hulu.com','disneyplus.com',
+        'peacocktv.com','hbomax.com',
+        'max.com','paramount.com',
+        'nbc.com','abc.com',
+        'cbs.com','fox.com',
+        'hgtv.com','foodnetwork.com',
+        'discovery.com','tlc.com',
+        'nationalgeographic.com',
+        'time.com','usatoday.com',
+        'latimes.com','chicagotribune.com',
+        'bostonglobe.com','washingtonpost.com',
+        'apnews.com','reuters.com',
+        'ndtv.com','thehindu.com',
+      ],
+      education: [
+        'mit.edu','harvard.edu',
+        'stanford.edu','berkeley.edu',
+        'yale.edu','princeton.edu',
+        'columbia.edu','nyu.edu',
+        'ox.ac.uk','cam.ac.uk',
+        'imperial.ac.uk','ed.ac.uk',
+      ],
+      finance: [
+        'chase.com','bankofamerica.com',
+        'wellsfargo.com','citibank.com',
+        'schwab.com','fidelity.com',
+        'vanguard.com','blackrock.com',
+        'jpmorgan.com','goldmansachs.com',
+        'morganstanley.com',
+        'bloomberg.com','marketwatch.com',
+      ],
+    }
+  },
+
+};
+
+// ── State ────────────────────────────────────────────────────────────────────
+let selectedCDN  = null;
+let lastPool     = [];
+let foundDomains = [];
+const ALL_CATS   = ['infra','tech','media','tools','education','finance'];
+
+// ── Init ─────────────────────────────────────────────────────────────────────
+function init() {
+  // Build CDN cards
+  const grid = document.getElementById('cdn-grid');
+  Object.entries(CDN_DB).forEach(([key, cdn]) => {
+    const total = Object.values(cdn.domains).flat().length;
+    const card  = document.createElement('div');
+    card.className = 'cdn-card';
+    card.style.setProperty('--cdn-color', cdn.color);
+    card.innerHTML = `
+      <div class="cdn-icon">${cdn.icon}</div>
+      <div class="cdn-name">${cdn.name}</div>
+      <div class="cdn-count">${total} domains</div>
+    `;
+    card.onclick = () => selectCDN(key, card);
+    grid.appendChild(card);
+  });
+
+  // Build category chips
+  const catRow = document.getElementById('cat-row');
+  ALL_CATS.forEach(cat => {
+    const chip = document.createElement('div');
+    chip.className = 'cat-chip active';
+    chip.dataset.cat = cat;
+    chip.textContent = cat;
+    chip.onclick = () => chip.classList.toggle('active');
+    catRow.appendChild(chip);
+  });
+}
+
+function selectCDN(key, card) {
+  document.querySelectorAll('.cdn-card').forEach(c => c.classList.remove('selected'));
+  card.classList.add('selected');
+  selectedCDN = key;
+}
+
+// ── Build pool from selected CDN + categories ─────────────────────────────
+function buildPool() {
+  const cdn        = CDN_DB[selectedCDN];
+  const activeCats = [...document.querySelectorAll('.cat-chip.active')].map(c => c.dataset.cat);
+  const inclWww    = document.getElementById('www-check').checked;
+  const dedup      = document.getElementById('dedup-check').checked;
+
+  let pool = [];
+  activeCats.forEach(cat => {
+    if (cdn.domains[cat]) {
+      cdn.domains[cat].forEach(d => pool.push({ domain: d, cat }));
+    }
+  });
+
+  // Add www variants if requested
+  if (inclWww) {
+    const extras = [];
+    pool.forEach(({ domain, cat }) => {
+      if (!domain.startsWith('www.') && !domain.includes('.') === false) {
+        // only add www to root-ish domains (no subdomain already)
+        const parts = domain.split('.');
+        if (parts.length === 2) {
+          extras.push({ domain: 'www.' + domain, cat });
+        }
+      }
+    });
+    pool = [...pool, ...extras];
+  } else if (!inclWww) {
+    // Remove www entries from base list if user doesn't want them
+    pool = pool.filter(d => !d.domain.startsWith('www.'));
+  }
+
+  // Dedup: if www.foo.com present, remove foo.com
+  if (dedup && inclWww) {
+    const wwwSet = new Set(pool.filter(d => d.domain.startsWith('www.')).map(d => d.domain.slice(4)));
+    pool = pool.filter(d => d.domain.startsWith('www.') || !wwwSet.has(d.domain));
+  }
+
+  return pool;
+}
+
+// ── Find Domains ─────────────────────────────────────────────────────────────
+function findDomains() {
+  if (!selectedCDN) { alert('Select a CDN provider first.'); return; }
+
+  lastPool = buildPool();
+  slice();
+}
+
+function reshuffle() {
+  if (!selectedCDN || !lastPool.length) return;
+  lastPool = lastPool.sort(() => Math.random() - 0.5);
+  slice();
+}
+
+function slice() {
+  const count   = Math.max(1, +document.getElementById('count-num').value);
+  const shuffle = document.getElementById('shuffle-check').checked;
+
+  let pool = [...lastPool];
+  if (shuffle) pool = pool.sort(() => Math.random() - 0.5);
+
+  foundDomains = pool.slice(0, count);
+  renderResults();
+}
+
+// ── Render ───────────────────────────────────────────────────────────────────
+function renderResults() {
+  const cdn  = CDN_DB[selectedCDN];
+  const list = document.getElementById('results-list');
+  list.innerHTML = '';
+  document.getElementById('results-container').classList.add('visible');
+
+  // Stats
+  const statsEl = document.getElementById('stats');
+  statsEl.style.display = 'flex';
+  document.getElementById('stat-total').textContent = `${foundDomains.length} domains`;
+
+  const cdnStat = document.getElementById('stat-cdn');
+  cdnStat.textContent = cdn.name;
+  cdnStat.style.color = cdn.color;
+  cdnStat.style.borderColor = cdn.color + '55';
+  cdnStat.style.background  = cdn.color + '18';
+
+  document.getElementById('stat-pool').textContent = `pool: ${lastPool.length}`;
+
+  // Rows
+  foundDomains.forEach(({ domain, cat }) => {
+    const row    = document.createElement('div');
+    row.className = 'result-row';
+    const safe   = domain.replace(/'/g, "\\'");
+    row.innerHTML = `
+      <span class="domain-cell" title="${domain}">${domain}</span>
+      <span class="cat-badge ${cat}">${cat}</span>
+      <span class="row-actions">
+        <button class="btn-row btn-copy-row" onclick="copyRow(this,'${safe}')">copy</button>
+      </span>
+    `;
+    list.appendChild(row);
+  });
+
+  document.getElementById('reshuffle-btn').disabled = false;
+  document.getElementById('copy-btn').disabled      = false;
+  document.getElementById('export-btn').disabled    = false;
+}
+
+// ── Actions ──────────────────────────────────────────────────────────────────
+function copyRow(btn, domain) {
+  navigator.clipboard.writeText(domain).then(() => {
+    btn.textContent = '✓ ok';
+    btn.classList.add('copied');
+    setTimeout(() => { btn.textContent = 'copy'; btn.classList.remove('copied'); }, 1600);
+  }).catch(() => fallbackCopy(domain));
+}
+
+function copyAll() {
+  if (!foundDomains.length) return;
+  const text = foundDomains.map(d => d.domain).join('\n');
+  navigator.clipboard.writeText(text).then(() => {
+    const btn = document.getElementById('copy-btn');
+    const orig = btn.textContent;
+    btn.textContent = '✓ copied';
+    setTimeout(() => btn.textContent = orig, 2000);
+  }).catch(() => fallbackCopy(text));
+}
+
+function exportTxt() {
+  if (!foundDomains.length) return;
+  const cdn  = CDN_DB[selectedCDN];
+  const text = foundDomains.map(d => d.domain).join('\n') + '\n';
+  const blob = new Blob([text], { type: 'text/plain' });
+  const a    = document.createElement('a');
+  a.href     = URL.createObjectURL(blob);
+  a.download = `${cdn.name.toLowerCase().replace(/\s+/g,'-')}_domains_${new Date().toISOString().slice(0,10)}.txt`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+function fallbackCopy(text) {
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  ta.style.cssText = 'position:fixed;opacity:0';
+  document.body.appendChild(ta);
+  ta.select();
+  document.execCommand('copy');
+  document.body.removeChild(ta);
+}
+
+function clearAll() {
+  selectedCDN  = null;
+  lastPool     = [];
+  foundDomains = [];
+  document.querySelectorAll('.cdn-card').forEach(c => c.classList.remove('selected'));
+  document.getElementById('results-list').innerHTML = '';
+  document.getElementById('results-container').classList.remove('visible');
+  document.getElementById('stats').style.display = 'none';
+  document.getElementById('reshuffle-btn').disabled = true;
+  document.getElementById('copy-btn').disabled      = true;
+  document.getElementById('export-btn').disabled    = true;
+}
+
+// ── Slider sync ───────────────────────────────────────────────────────────────
+function syncSlider(sId, nId, val) {
+  document.getElementById(nId).value = val;
+}
+function syncNum(sId, nId, val) {
+  const s = document.getElementById(sId);
+  const v = Math.min(+s.max, Math.max(+s.min, +val));
+  s.value = v;
+}
+
+init();
+</script>
+</body>
+</html>
